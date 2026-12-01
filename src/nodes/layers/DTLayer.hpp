@@ -244,6 +244,7 @@ class DTLayer : public Popup, public FLAlertLayerProtocol {
         UpdateFuture onDTATTKey(std::map<std::string, std::any> payload);
         UpdateFuture onDTF0ATTKey(std::map<std::string, std::any> payload);
         UpdateFuture onDTRunsATTKey(std::map<std::string, std::any> payload);
+        UpdateFuture onRunATTKey(std::map<std::string, std::any> payload);
 
         UpdateFuture onSAttKey(std::map<std::string, std::any> payload);
         UpdateFuture onSF0AttKey(std::map<std::string, std::any> payload);

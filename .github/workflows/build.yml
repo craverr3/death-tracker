@@ -43,6 +43,7 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           sdk: given
+          cli: v3.9.0
           build-config: 'RelWithDebInfo'
           export-pdb: true
           bindings: 'geode-sdk/bindings'

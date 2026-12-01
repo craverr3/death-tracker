@@ -908,6 +908,11 @@ void DTLayer::populateSpecialStrings(){
     dtrunsattKey->setUpdateFunction(BIND_UPDATE_FUNC(DTLayer::onDTRunsATTKey));
     addSpecialString(dtrunsattKey);
 
+    auto runattKey = std::make_shared<SpecialKey>("runatt", "Adds your death tracker attempt count from each start percent of a run (shared with linked levels)");
+    runattKey->refreshWith(runsKey->getKey());
+    runattKey->setUpdateFunction(BIND_UPDATE_FUNC(DTLayer::onRunATTKey));
+    addSpecialString(runattKey);
+
     auto sessionFrom0Key = std::make_shared<SpecialKey>("s0", "Adds all your runs on the selected session from 0");
     sessionFrom0Key->setUpdateFunction(BIND_UPDATE_FUNC(DTLayer::onS0Key));
     addSpecialString(sessionFrom0Key);
@@ -2967,6 +2972,65 @@ UpdateFuture DTLayer::onSF0AttKey(std::map<std::string, std::any> payload){
         return deathsFunc(data.deaths);
     }, true);
 }
+UpdateFuture DTLayer::onRunATTKey(std::map<std::string, std::any> payload){
+    GEODE_CO_UNWRAP_INTO(auto sharedRuns, co_await getTFor<Deaths>([](GeneralData const& data){
+        return data.runs;
+    },
+    [](auto const& a, auto const& b){
+        auto map = a;
+        StatsManager::mergeMapsAdd(map, b);
+        return map;
+    }, false));
+
+    if (m_MyLevelStats.isErr()) co_return Err("Failed getting run attempts");
+    const int realEndPercent = m_MyLevelStats.unwrap().metadata.realEndPercent;
+
+    // start percent -> total attempts from that start percent
+    std::map<int, unsigned long long> attemptsPerStart{};
+
+    for (const auto& [runKey, count] : sharedRuns)
+    {
+        co_await arc::yield();
+        auto splitRunRes = StatsManager::splitRunKey(runKey);
+        if (splitRunRes.isErr()) continue;
+        auto splitRun = splitRunRes.unwrap();
+        if (!splitRun.start.has_value()) continue;
+
+        int start = splitRun.start.value();
+        // same clamping the runs list uses, so starts past the level end show as 100
+        if (start >= realEndPercent) start = 100;
+
+        attemptsPerStart[start] += count;
+    }
+
+    if (attemptsPerStart.empty())
+        co_return Ok(std::string("No Runs Found!"));
+
+    auto custom = Save::getRunsCustomazations();
+
+    std::string out;
+    int index = 0;
+
+    for (const auto& [start, attempts] : attemptsPerStart)
+    {
+        auto format = std::regex_replace(custom.format, std::regex("\\{per\\}"), std::to_string(start));
+        format = std::regex_replace(format, std::regex("\\{d\\}"), std::to_string(attempts));
+
+        if (index % 2 == 0)
+            out += fmt::format("<cplus={}>{}</cplus>", custom.alternateStrength, format);
+        else
+            out += format;
+
+        out += custom.seperator;
+        index++;
+    }
+
+    if (!custom.seperator.empty() && out.size() >= custom.seperator.size())
+        out.erase(out.size() - custom.seperator.size());
+
+    co_return Ok(out);
+}
+
 UpdateFuture DTLayer::onSRunsAttKey(std::map<std::string, std::any> payload){
     co_return co_await getAttemptsFor([](GeneralData const& data, auto deathsFunc) {
         return deathsFunc(data.runs);
